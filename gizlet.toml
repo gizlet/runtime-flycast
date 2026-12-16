@@ -1,0 +1,31 @@
+id = "io.gizlet.runtime-flycast"
+name = "Flycast Runtime"
+version = "2.7.0"
+kind = "runtime"
+runtime = 1
+license = "GPL-2.0-or-later"
+description = "Requires Gizlet OS 0.11.9 or later. Flycast 2.7 Sega Dreamcast, NAOMI, and Atomiswave emulator runtime for Gizlet OS. Fn opens the system menu. L2 opens the pause menu."
+color = "#e85d22"
+
+[names]
+en = "Flycast Runtime"
+zh-CN = "Flycast 运行时"
+zh-TW = "Flycast 執行時期"
+ja = "Flycast ランタイム"
+ko = "Flycast 런타임"
+
+[descriptions]
+en = "Requires Gizlet OS 0.11.9 or later. Standalone Flycast 2.7 (SDL2 KMSDRM + OpenGL ES 3) runtime for Dreamcast, NAOMI, and Atomiswave games and homebrew. Fn opens the system menu. L2 opens the pause menu."
+zh-CN = "需先升级到质子 OS 0.11.9 或更高版本。适用于 Dreamcast、NAOMI 与 Atomiswave 游戏和自制程序的 Flycast 2.7（SDL2 KMSDRM + OpenGL ES 3）独立运行时。Fn 打开系统菜单，L2 打开模拟器暂停菜单。"
+zh-TW = "需先升級至質子 OS 0.11.9 或更新版本。適用於 Dreamcast、NAOMI 與 Atomiswave 遊戲與自製程式的 Flycast 2.7（SDL2 KMSDRM + OpenGL ES 3）獨立執行時期。Fn 開啟系統選單，L2 開啟模擬器暫停選單。"
+ja = "Gizlet OS 0.11.9 以降が必要です。Dreamcast・NAOMI・Atomiswave ゲームおよび自作ソフト向け Flycast 2.7（SDL2 KMSDRM + OpenGL ES 3）ランタイム。Fn でシステムメニュー、L2 で一時停止メニューを開きます。"
+ko = "Gizlet OS 0.11.9 이상이 필요합니다. Dreamcast, NAOMI, Atomiswave 게임 및 홈브류용 Flycast 2.7(SDL2 KMSDRM + OpenGL ES 3) 런타임. Fn으로 시스템 메뉴를, L2로 일시 정지 메뉴를 엽니다."
+
+[links]
+website = "https://github.com/flyinghead/flycast"
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+rootfs = "runtime.sqfs"
+entry = "bin/launch"

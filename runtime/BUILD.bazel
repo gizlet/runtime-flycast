@@ -1,0 +1,80 @@
+load("@gizlet_os//devops/bazel/debian:defs.bzl", "debian_rootfs")
+load(":defs.bzl", "curl_bundle", "flycast_build", "forky_sysroot", "runtime_sqfs")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files([
+    "defs.bzl",
+    "build_rootfs.sh",
+    "build_curl.sh",
+    "build_flycast.sh",
+    "build_runtime.sh",
+])
+
+debian_rootfs(
+    name = "bookworm_rootfs",
+    bootstrap_busybox = "@debian_bookworm_arm64//:bootstrap/bin/busybox",
+    debs = "@debian_bookworm_arm64//:debs",
+    script = ":build_rootfs.sh",
+)
+
+forky_sysroot(
+    name = "forky_sysroot",
+    bootstrap_rootfs = ":bookworm_rootfs",
+    debs = "@debian_forky_flycast//:debs",
+    directories = ["dev", "proc", "sys", "tmp", "run", "in", "out"],
+    out = "forky-sysroot.sqfs",
+)
+
+curl_bundle(
+    name = "curl",
+    curl_src = "@curl_src//file",
+    out = "curl-install.tar",
+    sysroot = ":forky_sysroot",
+)
+
+flycast_build(
+    name = "flycast",
+    asio_src = "@flycast_asio_src//file",
+    copyright_out = "flycast.copyright",
+    curl_bundle = ":curl",
+    flycast_bin = "flycast.bin",
+    flycast_src = "@flycast_src//file",
+    googletest_src = "@flycast_googletest_src//file",
+    libchdr_src = "@flycast_libchdr_src//file",
+    libjuice_src = "@flycast_libjuice_src//file",
+    patches = [
+        "//patches:cmake_gizlet.patch",
+        "//patches:gizlet_font.patch",
+        "//patches:gizlet_input.patch",
+    ],
+    rcheevos_src = "@flycast_rcheevos_src//file",
+    sysroot = ":forky_sysroot",
+    test_bin = "flycast_tests",
+    test_files_tar = "flycast-test-files.tar",
+    tinycmmc_src = "@flycast_tinycmmc_src//file",
+    tinygettext_src = "@flycast_tinygettext_src//file",
+    websocketpp_src = "@flycast_websocketpp_src//file",
+)
+
+filegroup(
+    name = "flycast_test_bin",
+    srcs = [":flycast"],
+    output_group = "test_bin",
+)
+
+filegroup(
+    name = "flycast_test_files",
+    srcs = [":flycast"],
+    output_group = "test_files",
+)
+
+runtime_sqfs(
+    name = "runtime",
+    curl_bundle = ":curl",
+    flycast_bin = ":flycast.bin",
+    flycast_copyright = ":flycast.copyright",
+    launch_bin = "//app:launch",
+    out = "runtime.sqfs",
+    sysroot = ":forky_sysroot",
+)

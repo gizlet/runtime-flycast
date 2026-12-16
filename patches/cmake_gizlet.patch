@@ -1,0 +1,55 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -148,8 +148,12 @@ if(GIT_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+ 		OUTPUT_STRIP_TRAILING_WHITESPACE
+ 	)
+ else()
+-	set(GIT_VERSION "v0.0.0-0-g000000000")
+-	set(GIT_HASH "000000000")
++	if(NOT DEFINED GIT_VERSION OR "${GIT_VERSION}" STREQUAL "")
++		set(GIT_VERSION "v0.0.0-0-g000000000")
++	endif()
++	if(NOT DEFINED GIT_HASH OR "${GIT_HASH}" STREQUAL "")
++		set(GIT_HASH "000000000")
++	endif()
+ endif()
+ 
+ if(WINDOWS_STORE)
+@@ -491,7 +495,8 @@ if(NOT LIBRETRO)
+ 	endif()
+ 
+ 	if(NOT ANDROID AND NOT IOS)
+-		if (NOT NINTENDO_SWITCH)
++		option(USE_DREAMLINK "Enable DreamLink hardware adapters" ON)
++		if (USE_DREAMLINK AND NOT NINTENDO_SWITCH)
+ 			# DreamLink enabled for non-mobile Linux, MacOS, and Windows
+ 			target_compile_definitions(${PROJECT_NAME} PRIVATE USE_DREAMLINK_DEVICES=1)
+ 			set(USE_DREAMLINK_DEVICES ON) # Must be set before adding core/sdl
+@@ -900,14 +905,20 @@ if(NOT LIBRETRO)
+ 		core/deps/imgui/imgui_widgets.cpp
+ 		core/deps/imgui/misc/freetype/imgui_freetype.cpp)
+ 
+-	set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
+-	set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
+-	set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
+-	add_subdirectory(core/deps/freetype EXCLUDE_FROM_ALL)
+-	if(WINDOWS_STORE)
+-		target_compile_definitions(freetype PRIVATE _WINRT_DLL)
++	option(USE_HOST_FREETYPE "Use host FreeType library" OFF)
++	if(USE_HOST_FREETYPE)
++		find_package(Freetype REQUIRED)
++		target_link_libraries(${PROJECT_NAME} PRIVATE Freetype::Freetype)
++	else()
++		set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
++		set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
++		set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
++		add_subdirectory(core/deps/freetype EXCLUDE_FROM_ALL)
++		if(WINDOWS_STORE)
++			target_compile_definitions(freetype PRIVATE _WINRT_DLL)
++		endif()
++		target_link_libraries(${PROJECT_NAME} PRIVATE freetype)
+ 	endif()
+-	target_link_libraries(${PROJECT_NAME} PRIVATE freetype)
+ 
+ 	if(ENABLE_FC_PROFILER)
+ 		target_include_directories(${PROJECT_NAME} PRIVATE core/deps/implot)

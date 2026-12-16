@@ -1,0 +1,112 @@
+module(
+    name = "gizlet_runtime_flycast",
+    version = "2.7.0",
+)
+
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_rust", version = "0.75.0")
+bazel_dep(name = "gizlet_os", version = "0.0.0")
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2024",
+    versions = ["1.100.0"],
+)
+use_repo(rust, "rust_toolchains")
+register_toolchains("@rust_toolchains//:all")
+
+archive_override(
+    module_name = "gizlet_os",
+    integrity = "sha256-lSJZG4Mh4PPwxMRcfs5Ykzf+2nsErLgWOEHyevPxlI0=",
+    strip_prefix = "os-d5a50933b374918d328e13f5604b514b26dc565f",
+    urls = ["https://github.com/gizlet/os/archive/d5a50933b374918d328e13f5604b514b26dc565f.tar.gz"],
+)
+
+http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+http_file(
+    name = "flycast_src",
+    downloaded_file_path = "flycast-2.7.tar.gz",
+    sha256 = "4899c0c5abd10dd78c5668db8e4a596bf4d541407694e7c198d0452e17d084cc",
+    urls = ["https://github.com/flyinghead/flycast/archive/refs/tags/v2.7.tar.gz"],
+)
+
+http_file(
+    name = "flycast_libchdr_src",
+    downloaded_file_path = "libchdr-5f82799f.tar.gz",
+    sha256 = "11b01f5d376128c78100e48ad5db34edd0d33510fd047a5a22c03aa8e35cfd00",
+    urls = ["https://github.com/flyinghead/libchdr/archive/5f82799f2c8cad1e9cd26d39a0f8d36369a5534b.tar.gz"],
+)
+
+http_file(
+    name = "flycast_asio_src",
+    downloaded_file_path = "asio-d3402006.tar.gz",
+    sha256 = "0364ea2e2b9c1623e32a9587e0e2da08669f0f8d0f6be9abaa48e57d992ed079",
+    urls = ["https://github.com/flyinghead/asio/archive/d3402006e84efb6114ff93e4f2b8508412ed80d5.tar.gz"],
+)
+
+http_file(
+    name = "flycast_libjuice_src",
+    downloaded_file_path = "libjuice-77daa8be.tar.gz",
+    sha256 = "2cf9d6e37974bdf330b92692229b0af72ca9fe2d767893c81a776cafb9369471",
+    urls = ["https://github.com/paullouisageneau/libjuice/archive/77daa8befd828046169adbb012d8de928bfdcdd4.tar.gz"],
+)
+
+http_file(
+    name = "flycast_websocketpp_src",
+    downloaded_file_path = "websocketpp-1b11fd30.tar.gz",
+    sha256 = "1b88a0d45642bb2f9e4144ddf2e2586b112c669f176d257333a75e8a926683ae",
+    urls = ["https://github.com/zaphoyd/websocketpp/archive/1b11fd301531e6df35a6107c1e8665b1e77a2d8e.tar.gz"],
+)
+
+http_file(
+    name = "flycast_tinygettext_src",
+    downloaded_file_path = "tinygettext-41572a67.tar.gz",
+    sha256 = "1ceb1c0f77caaf500806cdd8a14e122762e43ce3a399a2aa228dfc0174ede709",
+    urls = ["https://github.com/flyinghead/tinygettext/archive/41572a67f96013691685a38f0032f3c97aa34f79.tar.gz"],
+)
+
+http_file(
+    name = "flycast_tinycmmc_src",
+    downloaded_file_path = "tinycmmc-9a51e138.tar.gz",
+    sha256 = "60ed6cd061401ad76ebcde9e4b8847b85b4dfa0a86cf2bd7d99fa01f9a233a1d",
+    urls = ["https://github.com/Grumbel/tinycmmc/archive/9a51e13802d930feb7261ba8876940659b258cb7.tar.gz"],
+)
+
+http_file(
+    name = "flycast_rcheevos_src",
+    downloaded_file_path = "rcheevos-3106e6d3.tar.gz",
+    sha256 = "97f94c416a24bb7965f2ce80af37b6c8001958bd5680b0535bbcf275d4d6654b",
+    urls = ["https://github.com/RetroAchievements/rcheevos/archive/3106e6d3d274b63c59976cb07dda94a292ab45ca.tar.gz"],
+)
+
+http_file(
+    name = "flycast_googletest_src",
+    downloaded_file_path = "googletest-e3978608.tar.gz",
+    sha256 = "babf242cebeb22fefb5541a728c94ee5bd3aafe58dfd8ad8a1988a74fc5e5ce0",
+    urls = ["https://github.com/google/googletest/archive/e39786088138f2749d64e9e90e0f9902daa77c40.tar.gz"],
+)
+
+http_file(
+    name = "curl_src",
+    downloaded_file_path = "curl-8.24.0.tar.xz",
+    sha256 = "fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174",
+    urls = ["https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.xz"],
+)
+
+debian_ext = use_extension("@gizlet_os//devops/bazel/debian:repositories.bzl", "debian")
+use_repo(debian_ext, "debian_bookworm_arm64")
+
+debian_packages = use_repo_rule("@gizlet_os//devops/bazel/debian:repositories.bzl", "debian_packages")
+
+debian_packages(
+    name = "debian_forky_flycast",
+    lock = "//third_party/debian:packages.lock.json",
+)
+
+debian_sources = use_repo_rule("//third_party/debian:defs.bzl", "debian_sources")
+
+debian_sources(
+    name = "debian_forky_sources",
+    lock = "//third_party/debian:packages.lock.json",
+)
