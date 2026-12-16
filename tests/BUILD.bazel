@@ -1,0 +1,21 @@
+load("//runtime:defs.bzl", "forky_vm_test")
+
+package(default_visibility = ["//visibility:public"])
+
+forky_vm_test(
+    name = "smoke_test",
+    cpus = 4,
+    data = [
+        "//runtime:flycast_test_bin",
+        "//runtime:flycast_test_files",
+        "//runtime:runtime",
+    ],
+    guest_args = [
+        "$(rootpath //runtime:runtime)",
+        "$(rootpath //runtime:flycast_test_bin)",
+        "$(rootpath //runtime:flycast_test_files)",
+    ],
+    mem = 4096,
+    src = "smoke_test.sh",
+    sysroot = "//runtime:forky_sysroot",
+)

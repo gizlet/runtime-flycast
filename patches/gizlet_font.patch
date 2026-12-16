@@ -1,0 +1,20 @@
+--- a/core/ui/gui_font.cpp
++++ b/core/ui/gui_font.cpp
+@@ -428,7 +428,17 @@ void gui_loadFonts()
+ 	}, .size=fontSize * 1.05f });
+ 	
+ #elif defined(__linux__)
++	if (const char* gizletFontDir = getenv("GIZLET_FONT_DIR"); gizletFontDir != nullptr && gizletFontDir[0] != '\0')
++	{
++		std::string dir(gizletFontDir);
++		registerFont(fonts, { .lang="cjk", .paths={ dir + "/GizletSans-Regular.ttf" }, .size=fontSize * 1.05f });
++		registerFont(boldFonts, { .lang="cjk", .paths={
++			dir + "/GizletSans-Bold.ttf",
++			dir + "/GizletSans-Regular.ttf"
++		}, .size=fontSize * 1.05f });
++	}
++
+ 	std::string emojiPath = getFontPath("Noto Color Emoji");
+ 	if (!emojiPath.empty())
+ 	{
+ 		ImGui::GetIO().Fonts->AddFontFromFileTTF(emojiPath.c_str(), fontSize, &emojiConfig);
