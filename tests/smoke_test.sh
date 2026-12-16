@@ -101,6 +101,25 @@ for bin in "$RT/usr/lib/flycast/flycast" "$TEST_BIN"; do
         printf '%s\n' "$out" >&2
         exit 1
     fi
+    # Reject any direct or transitive library resolved outside MOCK_RT1/lib.
+    python3 -c '
+import sys
+prefix, bin_path = sys.argv[1], sys.argv[2]
+checked = 0
+for raw in sys.stdin:
+    line = raw.strip()
+    if " => " not in line:
+        continue
+    rhs = line.split(" => ", 1)[1].strip()
+    resolved = rhs.split(" (", 1)[0].strip()
+    if not resolved or not resolved.startswith(prefix):
+        sys.stderr.write(f"FAIL: {bin_path} resolved outside Runtime 1 ({prefix}): {line}\n")
+        sys.exit(1)
+    checked += 1
+if checked == 0:
+    sys.stderr.write(f"FAIL: no resolved shared libraries parsed for {bin_path}\n")
+    sys.exit(1)
+' "$MOCK_RT1/lib/" "$bin" <<<"$out"
 done
 echo "PASS: all dynamic dependencies resolve strictly from Runtime 1"
 
@@ -403,7 +422,66 @@ if [ "$lock_released" -ne 1 ]; then
     echo "FAIL: namespace init / app child survived outer SIGKILL" >&2
     exit 1
 fi
-echo "PASS: bin/launch container, save isolation, input resolve, SIGTERM cleanup (rc=$sig_rc), and SIGKILL child cleanup"
+
+# Verify killing launcher while gizlet input resolve is still running kills the helper too.
+SLOW_BIN=/tmp/slow-gizlet-bin
+SLOW_SAVE=/tmp/fake-save-slow-resolve
+rm -rf "$SLOW_BIN" "$SLOW_SAVE"
+mkdir -p "$SLOW_BIN" "$SLOW_SAVE"
+cat <<'EOF' > "$SLOW_BIN/gizlet"
+#!/usr/bin/env python3
+import fcntl, os, sys, time
+lock_path = os.environ["SLOW_RESOLVE_LOCK"]
+fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+fcntl.flock(fd, fcntl.LOCK_EX)
+with open(os.environ["SLOW_RESOLVE_READY"], "w", encoding="utf-8") as f:
+    f.write("ready\n")
+time.sleep(60)
+EOF
+chmod 755 "$SLOW_BIN/gizlet"
+SLOW_LOCK="$SLOW_SAVE/.resolve.lock"
+SLOW_READY="$SLOW_SAVE/.resolve.ready"
+PATH="$SLOW_BIN:$PATH" \
+SLOW_RESOLVE_LOCK="$SLOW_LOCK" \
+SLOW_RESOLVE_READY="$SLOW_READY" \
+GIZLET_RUNNER_ROOT="$RT" \
+GIZLET_RUNTIME_1="$MOCK_RT1" \
+GIZLET_FLYCAST_DRY_RUN=1 \
+    "$RT/bin/launch" run --dir="$FAKE_GAME" --entry=test.chd --save="$SLOW_SAVE" >/dev/null 2>&1 &
+slow_pid=$!
+for _ in $(seq 1 50); do
+    [ -f "$SLOW_READY" ] && break
+    sleep 0.1
+done
+[ -f "$SLOW_READY" ] || { echo "FAIL: delayed gizlet input resolve helper never started" >&2; exit 1; }
+kill -TERM "$slow_pid"
+set +e
+wait "$slow_pid"
+set -e
+resolve_released=0
+for _ in $(seq 1 40); do
+    if python3 - "$SLOW_LOCK" <<'PY'
+import fcntl, os, sys
+fd = os.open(sys.argv[1], os.O_RDONLY)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    sys.exit(0)
+except BlockingIOError:
+    sys.exit(1)
+finally:
+    os.close(fd)
+PY
+    then
+        resolve_released=1
+        break
+    fi
+    sleep 0.1
+done
+if [ "$resolve_released" -ne 1 ]; then
+    echo "FAIL: delayed gizlet input resolve helper survived launcher SIGTERM" >&2
+    exit 1
+fi
+echo "PASS: bin/launch container, save isolation, input resolve, SIGTERM cleanup (rc=$sig_rc), SIGKILL cleanup, and helper PDEATHSIG cleanup"
 
 if "$RT/bin/launch" run --dir="$FAKE_GAME" --entry=../etc/passwd --save="$FAKE_SAVE" 2>/dev/null; then
     echo "FAIL: accepted .. path traversal" >&2

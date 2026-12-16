@@ -467,6 +467,7 @@ static char *run_gizlet_input_resolve(void) {
     if (pipe2(pipefd, O_CLOEXEC) != 0) {
         return NULL;
     }
+    pid_t parent_pid = getpid();
     pid_t pid = fork();
     if (pid < 0) {
         close(pipefd[0]);
@@ -474,6 +475,10 @@ static char *run_gizlet_input_resolve(void) {
         return NULL;
     }
     if (pid == 0) {
+        (void)prctl(PR_SET_PDEATHSIG, SIGKILL);
+        if (getppid() != parent_pid) {
+            _exit(127);
+        }
         dup2(pipefd[1], STDOUT_FILENO);
         int devnull = open("/dev/null", O_WRONLY | O_CLOEXEC);
         if (devnull >= 0) {
