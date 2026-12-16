@@ -590,10 +590,18 @@ static int chown_tree_safe_fd(int dirfd, uid_t uid, gid_t gid, int depth) {
                 closedir(d);
                 return -1;
             }
-        } else if (st.st_uid != uid || st.st_gid != gid) {
-            if (fchownat(dirfd, de->d_name, uid, gid, AT_SYMLINK_NOFOLLOW) != 0) {
+        } else {
+            if (st.st_nlink > 1) {
+                fprintf(stderr, "launch: refusing hard-linked file in save dir: %s\n", de->d_name);
+                errno = EPERM;
                 closedir(d);
                 return -1;
+            }
+            if (st.st_uid != uid || st.st_gid != gid) {
+                if (fchownat(dirfd, de->d_name, uid, gid, AT_SYMLINK_NOFOLLOW) != 0) {
+                    closedir(d);
+                    return -1;
+                }
             }
         }
     }
@@ -657,7 +665,7 @@ static void collect_dev_groups(const char *dir, gid_t *groups, size_t *n_groups,
         if (de->d_name[0] == '.') {
             continue;
         }
-        char p[PATH_MAX + 64];
+        char p[PATH_MAX + 128];
         snprintf(p, sizeof(p), "%s/%s", dir, de->d_name);
         struct stat st;
         if (stat(p, &st) == 0 && S_ISCHR(st.st_mode) && st.st_gid != 0) {
@@ -842,7 +850,11 @@ int main(int argc, char **argv) {
         return 1;
     }
     char entry_host[PATH_MAX + 256];
-    snprintf(entry_host, sizeof(entry_host), "%s/%s", dir_real, entry_arg);
+    int entry_n = snprintf(entry_host, sizeof(entry_host), "%s/%s", dir_real, entry_arg);
+    if (entry_n < 0 || (size_t)entry_n >= sizeof(entry_host)) {
+        fprintf(stderr, "launch: game entry path too long\n");
+        return 1;
+    }
     struct stat entry_st;
     if (stat(entry_host, &entry_st) != 0) {
         perror("launch: game entry");
@@ -964,7 +976,7 @@ int main(int argc, char **argv) {
                        (strncmp(resolved_base, save_real, save_len) == 0 && resolved_base[save_len] == '/'));
         int in_dir = (strcmp(resolved_base, dir_real) == 0 ||
                       (strncmp(resolved_base, dir_real, dir_len) == 0 && resolved_base[dir_len] == '/'));
-        if (in_save || in_dir) {
+        if (in_save || in_dir || strlen(resolved_base) >= PATH_MAX - 128) {
             continue;
         }
         snprintf(stage_base, sizeof(stage_base), "%s", resolved_base);
@@ -975,8 +987,13 @@ int main(int argc, char **argv) {
         free(input_sh);
         return 1;
     }
-    char stage_tmpl[PATH_MAX];
-    snprintf(stage_tmpl, sizeof(stage_tmpl), "%s/.flycast-launch-XXXXXX", stage_base);
+    char stage_tmpl[PATH_MAX + 32];
+    int tmpl_n = snprintf(stage_tmpl, sizeof(stage_tmpl), "%s/.flycast-launch-XXXXXX", stage_base);
+    if (tmpl_n < 0 || (size_t)tmpl_n >= sizeof(stage_tmpl)) {
+        fprintf(stderr, "launch: staging directory path too long\n");
+        free(input_sh);
+        return 1;
+    }
     char *stage = mkdtemp(stage_tmpl);
     if (!stage) {
         perror("launch: mkdtemp");
@@ -1063,8 +1080,12 @@ int main(int argc, char **argv) {
         perror("launch: mount stage tmpfs");
         return 1;
     }
-    char root_dir[PATH_MAX];
-    snprintf(root_dir, sizeof(root_dir), "%s/root", stage);
+    char root_dir[PATH_MAX + 48];
+    int root_n = snprintf(root_dir, sizeof(root_dir), "%s/root", stage);
+    if (root_n < 0 || (size_t)root_n >= sizeof(root_dir)) {
+        fprintf(stderr, "launch: container root path too long\n");
+        return 1;
+    }
     if (mkdir(root_dir, 0755) != 0) {
         perror("launch: mkdir root");
         return 1;
@@ -1081,7 +1102,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    char p[PATH_MAX + 64];
+    char p[PATH_MAX + 128];
     snprintf(p, sizeof(p), "%s/dev", root_dir);
     if (mount("tmpfs", p, "tmpfs", MS_NOSUID, "mode=0755") != 0) { perror("mount dev"); return 1; }
     snprintf(p, sizeof(p), "%s/tmp", root_dir);
@@ -1133,20 +1154,20 @@ int main(int argc, char **argv) {
     }
 
     /* Bind Runtime 1 and map /lib/ld-linux-aarch64.so.1 -> Runtime 1 loader. */
-    char rt1_dst[PATH_MAX + 64];
+    char rt1_dst[PATH_MAX + 96];
     snprintf(rt1_dst, sizeof(rt1_dst), "%s/data/device/runtime/1", root_dir);
     if (bind_ro_recursive(runtime1_real, rt1_dst, 0, in_userns, 0) != 0) {
         perror("launch: bind Runtime 1");
         return 1;
     }
-    char ld_src[PATH_MAX + 96], ld_dst[PATH_MAX + 64];
+    char ld_src[PATH_MAX + 128], ld_dst[PATH_MAX + 96];
     snprintf(ld_src, sizeof(ld_src), "%s/data/device/runtime/1/lib/ld-linux-aarch64.so.1", root_dir);
     snprintf(ld_dst, sizeof(ld_dst), "%s/lib/ld-linux-aarch64.so.1", root_dir);
     if (touch_file(ld_dst, 0755) != 0 || mount(ld_src, ld_dst, NULL, MS_BIND, NULL) != 0) {
         perror("launch: bind ld-linux-aarch64.so.1");
         return 1;
     }
-    char lib_arch_dst[PATH_MAX + 64];
+    char lib_arch_dst[PATH_MAX + 96];
     snprintf(lib_arch_dst, sizeof(lib_arch_dst), "%s/lib/aarch64-linux-gnu", root_dir);
     symlink("/data/device/runtime/1/lib", lib_arch_dst);
 
@@ -1155,7 +1176,7 @@ int main(int argc, char **argv) {
         mount("/etc/asound.conf", p, NULL, MS_BIND | MS_RDONLY, NULL);
     }
     if (access("/etc/resolv.conf", R_OK) == 0) {
-        char run_resolv[PATH_MAX + 64], etc_resolv[PATH_MAX + 64];
+        char run_resolv[PATH_MAX + 96], etc_resolv[PATH_MAX + 96];
         snprintf(run_resolv, sizeof(run_resolv), "%s/run/resolv.conf", root_dir);
         snprintf(etc_resolv, sizeof(etc_resolv), "%s/etc/resolv.conf", root_dir);
         if (copy_file("/etc/resolv.conf", run_resolv, 0644) == 0) {
@@ -1168,13 +1189,13 @@ int main(int argc, char **argv) {
     }
 
     /* Bind --dir read-only at /game and --save read-write at /save. */
-    char game_dst[PATH_MAX + 32];
+    char game_dst[PATH_MAX + 64];
     snprintf(game_dst, sizeof(game_dst), "%s/game", root_dir);
     if (bind_ro_recursive(dir_real, game_dst, MS_NOSUID | MS_NODEV, in_userns, 0) != 0) {
         perror("launch: bind --dir read-only");
         return 1;
     }
-    char save_dst[PATH_MAX + 32];
+    char save_dst[PATH_MAX + 64];
     snprintf(save_dst, sizeof(save_dst), "%s/save", root_dir);
     if (mount(save_real, save_dst, NULL, MS_BIND | MS_REC, NULL) != 0) {
         perror("launch: bind --save");

@@ -354,6 +354,35 @@ fi
 }
 echo "PASS: crafted --save symlink defense"
 
+# Hard-link defense inside --save on root launch path (when uid 65534 is mapped).
+if python3 -c '
+import os, pathlib, sys
+uid_map = pathlib.Path("/proc/self/uid_map").read_text(encoding="utf-8").split()
+sys.exit(0 if (os.geteuid() == 0 and uid_map == ["0", "0", "4294967295"]) else 1)
+'; then
+    HOST_HL_VICTIM=/tmp/host-victim-hardlink
+    HL_SAVE=/tmp/fake-save-hardlink
+    rm -rf "$HOST_HL_VICTIM" "$HL_SAVE"
+    printf 'EXTERNAL_SECRET' > "$HOST_HL_VICTIM"
+    chmod 0600 "$HOST_HL_VICTIM"
+    mkdir -p "$HL_SAVE"
+    ln "$HOST_HL_VICTIM" "$HL_SAVE/external-link"
+    if PATH="$FAKE_BIN:$PATH" \
+        GIZLET_RUNNER_ROOT="$RT" \
+        GIZLET_RUNTIME_1="$MOCK_RT1" \
+        GIZLET_FLYCAST_DRY_RUN=1 \
+        "$RT/bin/launch" run --dir="$FAKE_GAME" --entry=test.chd --save="$HL_SAVE" 2>/dev/null; then
+        echo "FAIL: launch accepted hard-linked file in --save under root drop_nobody path" >&2
+        exit 1
+    fi
+    hl_owner=$(stat -c '%u:%g' "$HOST_HL_VICTIM")
+    [ "$hl_owner" = "0:0" ] || {
+        echo "FAIL: hard-link in --save changed external file owner to $hl_owner" >&2
+        exit 1
+    }
+    echo "PASS: crafted --save hard-link ownership defense"
+fi
+
 # Verify SIGTERM forwarding & clean exit.
 PATH="$FAKE_BIN:$PATH" \
 GIZLET_RUNNER_ROOT="$RT" \
