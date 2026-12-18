@@ -1,6 +1,6 @@
 id = "io.gizlet.runtime-flycast"
 name = "Flycast Runtime"
-version = "2.7.0"
+version = "2.7.1"
 kind = "runtime"
 runtime = 1
 license = "GPL-2.0-or-later"
