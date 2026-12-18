@@ -1,6 +1,6 @@
 module(
     name = "gizlet_runtime_flycast",
-    version = "2.7.0",
+    version = "2.7.1",
 )
 
 bazel_dep(name = "rules_cc", version = "0.2.28")
