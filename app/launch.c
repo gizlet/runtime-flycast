@@ -804,7 +804,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (strcmp(argv[1], "--version") == 0) {
-        printf("io.gizlet.runtime-flycast 2.7.1\n");
+        printf("io.gizlet.runtime-flycast 2.7.2\n");
         return 0;
     }
     if (strcmp(argv[1], "run") != 0) {
@@ -1319,7 +1319,7 @@ int main(int argc, char **argv) {
     } else {
         struct flycast_input_cfg parsed_cfg;
         flycast_parse_input_sh(input_sh, &parsed_cfg);
-        char gc_buf[1024];
+        char gc_buf[2048];
         if (flycast_build_sdl_gamecontrollerconfig(&parsed_cfg, gc_buf, sizeof(gc_buf)) == 0) {
             if (asprintf(&env_gc, "SDL_GAMECONTROLLERCONFIG=%s", gc_buf) < 0) _exit(1);
         }
