@@ -539,6 +539,11 @@ do
         exit 1
     }
 done
+printf '%s\n' "$pw_env_out" | grep -Fq 'ENV SDL_GAMECONTROLLERCONFIG=030081b85e0400008e02000010010000,Microsoft X-Box 360 pad,a:b0,b:b1,' || {
+    echo "FAIL: missing canonical Xbox 360 SDL_GAMECONTROLLERCONFIG in child_env:" >&2
+    printf '%s\n' "$pw_env_out" >&2
+    exit 1
+}
 if [ ! -e /run/pipewire ]; then
     printf '%s\n' "$pw_env_out" | grep -Fxq 'PW_DIR=0' || {
         echo "FAIL: expected PW_DIR=0 when host lacks /run/pipewire" >&2

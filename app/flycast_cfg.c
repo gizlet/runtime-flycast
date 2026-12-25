@@ -355,6 +355,61 @@ static int first_code_from_csv(const char *csv, int (*lookup)(const char *)) {
     return -1;
 }
 
+static const char *vpad_sdl_token(const char *pos) {
+    static const struct {
+        const char *name;
+        const char *token;
+    } table[] = {
+        {"south", "b0"},
+        {"east", "b1"},
+        {"north", "b2"},
+        {"west", "b3"},
+        {"left_shoulder", "b4"},
+        {"right_shoulder", "b5"},
+        {"left_trigger", "a2"},
+        {"right_trigger", "a5"},
+        {"back", "b6"},
+        {"start", "b7"},
+        {"left_stick", "b9"},
+        {"right_stick", "b10"},
+        {"dpad_up", "h0.1"},
+        {"dpad_down", "h0.4"},
+        {"dpad_left", "h0.8"},
+        {"dpad_right", "h0.2"},
+    };
+    if (!pos || !pos[0]) {
+        return NULL;
+    }
+    for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
+        if (strcmp(pos, table[i].name) == 0) {
+            return table[i].token;
+        }
+    }
+    return NULL;
+}
+
+static const char *first_token_from_csv(const char *csv, const char *(*lookup)(const char *)) {
+    if (!csv || !csv[0]) {
+        return NULL;
+    }
+    char copy[FLYCAST_CFG_MAX_STR];
+    copy_str(copy, sizeof(copy), csv);
+    char *tok = copy;
+    while (tok && *tok) {
+        char *comma = strchr(tok, ',');
+        if (comma) {
+            *comma = '\0';
+        }
+        trim_ws(tok);
+        const char *mapped = lookup(tok);
+        if (mapped) {
+            return mapped;
+        }
+        tok = comma ? (comma + 1) : NULL;
+    }
+    return NULL;
+}
+
 int flycast_build_sdl_gamecontrollerconfig(const struct flycast_input_cfg *cfg,
                                            char *out, size_t out_sz) {
     static const struct {
@@ -378,15 +433,48 @@ int flycast_build_sdl_gamecontrollerconfig(const struct flycast_input_cfg *cfg,
         {"dpleft", GIZLET_BTN_LEFT},
         {"dpright", GIZLET_BTN_RIGHT},
     };
+    static const char *const k_vpad_headers[2] = {
+        "030081b85e0400008e02000010010000,Microsoft X-Box 360 pad,",
+        "030000005e0400008e02000010010000,Microsoft X-Box 360 pad,",
+    };
 
     if (!cfg || !out || out_sz < 128) {
         return -1;
     }
-    int n = snprintf(out, out_sz, "19000000010000008811000088010000,r36s_Gamepad,");
-    if (n < 0 || (size_t)n >= out_sz) {
+    size_t pos = 0;
+
+    /* Emit canonical Gizlet OS Xbox 360 virtual gamepad entries (SDL2 2.24+ CRC16 & zero-CRC). */
+    for (size_t h = 0; h < 2; h++) {
+        int n = snprintf(out + pos, out_sz - pos, "%s", k_vpad_headers[h]);
+        if (n < 0 || pos + (size_t)n >= out_sz) {
+            return -1;
+        }
+        pos += (size_t)n;
+        for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
+            const char *tok = first_token_from_csv(cfg->gamepad[fields[i].btn_idx], vpad_sdl_token);
+            if (!tok) {
+                continue;
+            }
+            int w = snprintf(out + pos, out_sz - pos, "%s:%s,", fields[i].sdl_name, tok);
+            if (w < 0 || pos + (size_t)w >= out_sz) {
+                return -1;
+            }
+            pos += (size_t)w;
+        }
+        int tail = snprintf(out + pos, out_sz - pos,
+                            "guide:b8,leftx:a0,lefty:a1,rightx:a3,righty:a4,platform:Linux,\n");
+        if (tail < 0 || pos + (size_t)tail >= out_sz) {
+            return -1;
+        }
+        pos += (size_t)tail;
+    }
+
+    /* Legacy R36S hardware fallback for pre-inputd OS cards. */
+    int n = snprintf(out + pos, out_sz - pos, "19000000010000008811000088010000,r36s_Gamepad,");
+    if (n < 0 || pos + (size_t)n >= out_sz) {
         return -1;
     }
-    size_t pos = (size_t)n;
+    pos += (size_t)n;
     for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
         int code = first_code_from_csv(cfg->gamepad[fields[i].btn_idx], flycast_r36s_gamepad_btn);
         if (code < 0) {
