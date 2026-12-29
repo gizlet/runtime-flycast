@@ -81,33 +81,45 @@ const char *flycast_ui_lang_from_env(const char *gizlet_lang) {
     return "en";
 }
 
-struct btn_entry {
+struct xbox360_bind_entry {
     const char *name;
     int code;
+    int is_axis;
 };
 
 /*
- * r36s_Gamepad SDL joystick button indices (matching Gizlet OS kernel driver
- * and runtime-pm/runtime-retroarch). "guide" (b10 / Fn) is intentionally
- * omitted so Gizlet OS always owns Fn.
+ * Canonical Gizlet OS Xbox 360 virtual gamepad (`Microsoft X-Box 360 pad`,
+ * 045e:028e v0x0110) SDL joystick button / hat / axis indices in Flycast's
+ * mapping format:
+ *   [digital]: buttons 0..10 (south=0, east=1, west=2 [BTN_NORTH/BTN_X],
+ *              north=3 [BTN_WEST/BTN_Y], L1=4, R1=5, back=6, start=7,
+ *              L3=9, R3=10; guide=8 omitted because Gizlet OS owns Fn),
+ *              hat 0 encoded as ((0 + 1) << 8) | dir (256=up, 257=down,
+ *              258=left, 259=right).
+ *   [analog]:  LStick=0/1, L2=2+ (ABS_Z), RStick=3/4, R2=5+ (ABS_RZ).
  */
-static const struct btn_entry k_r36s_gamepad_table[] = {
-    {"south", 0},
-    {"east", 1},
-    {"north", 2},
-    {"west", 3},
-    {"left_shoulder", 4},
-    {"right_shoulder", 5},
-    {"left_trigger", 6},
-    {"right_trigger", 7},
-    {"back", 8},
-    {"start", 9},
-    {"left_stick", 11},
-    {"right_stick", 12},
-    {"dpad_up", 13},
-    {"dpad_down", 14},
-    {"dpad_left", 15},
-    {"dpad_right", 16},
+static const struct xbox360_bind_entry k_xbox360_bind_table[] = {
+    {"south", 0, 0},
+    {"east", 1, 0},
+    {"west", 2, 0},
+    {"north", 3, 0},
+    {"left_shoulder", 4, 0},
+    {"right_shoulder", 5, 0},
+    {"back", 6, 0},
+    {"start", 7, 0},
+    {"left_stick", 9, 0},
+    {"right_stick", 10, 0},
+    {"dpad_up", 256, 0},
+    {"dpad_down", 257, 0},
+    {"dpad_left", 258, 0},
+    {"dpad_right", 259, 0},
+    {"left_trigger", 2, 1},
+    {"right_trigger", 5, 1},
+};
+
+struct btn_entry {
+    const char *name;
+    int code;
 };
 
 /*
@@ -145,16 +157,18 @@ static const struct btn_entry k_sdl_scancode_table[] = {
     {"ControlRight", 228}, {"ShiftRight", 229}, {"AltRight", 230}, {"MetaRight", 231},
 };
 
-int flycast_r36s_gamepad_btn(const char *pos) {
-    if (!pos || !pos[0]) {
-        return -1;
+int flycast_xbox360_bind_lookup(const char *pos, struct flycast_xbox360_bind *out) {
+    if (!pos || !pos[0] || !out) {
+        return 0;
     }
-    for (size_t i = 0; i < sizeof(k_r36s_gamepad_table) / sizeof(k_r36s_gamepad_table[0]); i++) {
-        if (strcmp(pos, k_r36s_gamepad_table[i].name) == 0) {
-            return k_r36s_gamepad_table[i].code;
+    for (size_t i = 0; i < sizeof(k_xbox360_bind_table) / sizeof(k_xbox360_bind_table[0]); i++) {
+        if (strcmp(pos, k_xbox360_bind_table[i].name) == 0) {
+            out->code = k_xbox360_bind_table[i].code;
+            out->is_axis = k_xbox360_bind_table[i].is_axis;
+            return 1;
         }
     }
-    return -1;
+    return 0;
 }
 
 int flycast_sdl_scancode(const char *w3c_code) {
@@ -331,167 +345,6 @@ void flycast_parse_input_sh(const char *sh_text, struct flycast_input_cfg *out) 
         }
         p = nl + 1;
     }
-}
-
-static int first_code_from_csv(const char *csv, int (*lookup)(const char *)) {
-    if (!csv || !csv[0]) {
-        return -1;
-    }
-    char copy[FLYCAST_CFG_MAX_STR];
-    copy_str(copy, sizeof(copy), csv);
-    char *tok = copy;
-    while (tok && *tok) {
-        char *comma = strchr(tok, ',');
-        if (comma) {
-            *comma = '\0';
-        }
-        trim_ws(tok);
-        int code = lookup(tok);
-        if (code >= 0) {
-            return code;
-        }
-        tok = comma ? (comma + 1) : NULL;
-    }
-    return -1;
-}
-
-static const char *vpad_sdl_token(const char *pos) {
-    static const struct {
-        const char *name;
-        const char *token;
-    } table[] = {
-        {"south", "b0"},
-        {"east", "b1"},
-        {"north", "b2"},
-        {"west", "b3"},
-        {"left_shoulder", "b4"},
-        {"right_shoulder", "b5"},
-        {"left_trigger", "a2"},
-        {"right_trigger", "a5"},
-        {"back", "b6"},
-        {"start", "b7"},
-        {"left_stick", "b9"},
-        {"right_stick", "b10"},
-        {"dpad_up", "h0.1"},
-        {"dpad_down", "h0.4"},
-        {"dpad_left", "h0.8"},
-        {"dpad_right", "h0.2"},
-    };
-    if (!pos || !pos[0]) {
-        return NULL;
-    }
-    for (size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
-        if (strcmp(pos, table[i].name) == 0) {
-            return table[i].token;
-        }
-    }
-    return NULL;
-}
-
-static const char *first_token_from_csv(const char *csv, const char *(*lookup)(const char *)) {
-    if (!csv || !csv[0]) {
-        return NULL;
-    }
-    char copy[FLYCAST_CFG_MAX_STR];
-    copy_str(copy, sizeof(copy), csv);
-    char *tok = copy;
-    while (tok && *tok) {
-        char *comma = strchr(tok, ',');
-        if (comma) {
-            *comma = '\0';
-        }
-        trim_ws(tok);
-        const char *mapped = lookup(tok);
-        if (mapped) {
-            return mapped;
-        }
-        tok = comma ? (comma + 1) : NULL;
-    }
-    return NULL;
-}
-
-int flycast_build_sdl_gamecontrollerconfig(const struct flycast_input_cfg *cfg,
-                                           char *out, size_t out_sz) {
-    static const struct {
-        const char *sdl_name;
-        int btn_idx;
-    } fields[] = {
-        {"a", GIZLET_BTN_A},
-        {"b", GIZLET_BTN_B},
-        {"x", GIZLET_BTN_X},
-        {"y", GIZLET_BTN_Y},
-        {"leftshoulder", GIZLET_BTN_L1},
-        {"rightshoulder", GIZLET_BTN_R1},
-        {"lefttrigger", GIZLET_BTN_L2},
-        {"righttrigger", GIZLET_BTN_R2},
-        {"back", GIZLET_BTN_SELECT},
-        {"start", GIZLET_BTN_START},
-        {"leftstick", GIZLET_BTN_L3},
-        {"rightstick", GIZLET_BTN_R3},
-        {"dpup", GIZLET_BTN_UP},
-        {"dpdown", GIZLET_BTN_DOWN},
-        {"dpleft", GIZLET_BTN_LEFT},
-        {"dpright", GIZLET_BTN_RIGHT},
-    };
-    static const char *const k_vpad_headers[2] = {
-        "030081b85e0400008e02000010010000,Microsoft X-Box 360 pad,",
-        "030000005e0400008e02000010010000,Microsoft X-Box 360 pad,",
-    };
-
-    if (!cfg || !out || out_sz < 128) {
-        return -1;
-    }
-    size_t pos = 0;
-
-    /* Emit canonical Gizlet OS Xbox 360 virtual gamepad entries (SDL2 2.24+ CRC16 & zero-CRC). */
-    for (size_t h = 0; h < 2; h++) {
-        int n = snprintf(out + pos, out_sz - pos, "%s", k_vpad_headers[h]);
-        if (n < 0 || pos + (size_t)n >= out_sz) {
-            return -1;
-        }
-        pos += (size_t)n;
-        for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
-            const char *tok = first_token_from_csv(cfg->gamepad[fields[i].btn_idx], vpad_sdl_token);
-            if (!tok) {
-                continue;
-            }
-            int w = snprintf(out + pos, out_sz - pos, "%s:%s,", fields[i].sdl_name, tok);
-            if (w < 0 || pos + (size_t)w >= out_sz) {
-                return -1;
-            }
-            pos += (size_t)w;
-        }
-        int tail = snprintf(out + pos, out_sz - pos,
-                            "guide:b8,leftx:a0,lefty:a1,rightx:a3,righty:a4,platform:Linux,\n");
-        if (tail < 0 || pos + (size_t)tail >= out_sz) {
-            return -1;
-        }
-        pos += (size_t)tail;
-    }
-
-    /* Legacy R36S hardware fallback for pre-inputd OS cards. */
-    int n = snprintf(out + pos, out_sz - pos, "19000000010000008811000088010000,r36s_Gamepad,");
-    if (n < 0 || pos + (size_t)n >= out_sz) {
-        return -1;
-    }
-    pos += (size_t)n;
-    for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
-        int code = first_code_from_csv(cfg->gamepad[fields[i].btn_idx], flycast_r36s_gamepad_btn);
-        if (code < 0) {
-            continue;
-        }
-        int w = snprintf(out + pos, out_sz - pos, "%s:b%d,", fields[i].sdl_name, code);
-        if (w < 0 || pos + (size_t)w >= out_sz) {
-            return -1;
-        }
-        pos += (size_t)w;
-    }
-    int tail = snprintf(out + pos, out_sz - pos,
-                        "guide:b10,leftx:a0,lefty:a1,rightx:a2,righty:a3,platform:Linux,");
-    if (tail < 0 || pos + (size_t)tail >= out_sz) {
-        return -1;
-    }
-    return 0;
 }
 
 static int safe_open_dir_root(const char *path) {
@@ -838,41 +691,65 @@ static void bind_list_add_csv(struct bind_list *bl, const char *csv,
     }
 }
 
-static int write_r36s_mapping_at(int dirfd, const char *filename,
-                                 const struct flycast_input_cfg *cfg, int arcade) {
-    struct bind_list bl;
-    memset(&bl, 0, sizeof(bl));
+static void bind_list_add_xbox360_csv(struct bind_list *digital, struct bind_list *analog,
+                                      const char *csv, const char *dc_key) {
+    if (!csv || !csv[0]) {
+        return;
+    }
+    char copy[FLYCAST_CFG_MAX_STR];
+    copy_str(copy, sizeof(copy), csv);
+    char *tok = copy;
+    while (tok && *tok) {
+        char *comma = strchr(tok, ',');
+        if (comma) {
+            *comma = '\0';
+        }
+        trim_ws(tok);
+        struct flycast_xbox360_bind b;
+        if (flycast_xbox360_bind_lookup(tok, &b)) {
+            bind_list_add_code(b.is_axis ? analog : digital, b.code, dc_key);
+        }
+        tok = comma ? (comma + 1) : NULL;
+    }
+}
 
-    bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_UP], flycast_r36s_gamepad_btn, "btn_dpad1_up");
-    bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_DOWN], flycast_r36s_gamepad_btn, "btn_dpad1_down");
-    bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_LEFT], flycast_r36s_gamepad_btn, "btn_dpad1_left");
-    bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_RIGHT], flycast_r36s_gamepad_btn, "btn_dpad1_right");
-    bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_START], flycast_r36s_gamepad_btn, "btn_start");
+static int write_xbox360_mapping_at(int dirfd, const char *filename,
+                                    const struct flycast_input_cfg *cfg, int arcade) {
+    struct bind_list digital;
+    struct bind_list analog;
+    memset(&digital, 0, sizeof(digital));
+    memset(&analog, 0, sizeof(analog));
+
+    bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_UP], "btn_dpad1_up");
+    bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_DOWN], "btn_dpad1_down");
+    bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_LEFT], "btn_dpad1_left");
+    bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_RIGHT], "btn_dpad1_right");
+    bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_START], "btn_start");
 
     if (arcade) {
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_A], flycast_r36s_gamepad_btn, "btn_a");
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_B], flycast_r36s_gamepad_btn, "btn_b");
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_X], flycast_r36s_gamepad_btn, "btn_c");
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_Y], flycast_r36s_gamepad_btn, "btn_x");
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_R1], flycast_r36s_gamepad_btn, "btn_y");
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_L1], flycast_r36s_gamepad_btn, "btn_z");
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_SELECT], flycast_r36s_gamepad_btn, "btn_d");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_A], "btn_a");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_B], "btn_b");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_X], "btn_c");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_Y], "btn_x");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_R1], "btn_y");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_L1], "btn_z");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_SELECT], "btn_d");
     } else {
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_A], flycast_r36s_gamepad_btn, "btn_a");
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_B], flycast_r36s_gamepad_btn, "btn_b");
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_X], flycast_r36s_gamepad_btn, "btn_x");
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_Y], flycast_r36s_gamepad_btn, "btn_y");
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_L1], flycast_r36s_gamepad_btn, "btn_trigger_left");
-        bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_R1], flycast_r36s_gamepad_btn, "btn_trigger_right");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_A], "btn_a");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_B], "btn_b");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_X], "btn_x");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_Y], "btn_y");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_L1], "btn_trigger_left");
+        bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_R1], "btn_trigger_right");
     }
 
-    /* Fn (Guide / b10) belongs to Gizlet OS. L2 opens Flycast menu; R2 toggles fast-forward. */
-    bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_L2], flycast_r36s_gamepad_btn, "btn_menu");
-    bind_list_add_csv(&bl, cfg->gamepad[GIZLET_BTN_R2], flycast_r36s_gamepad_btn, "btn_fforward");
+    /* Fn (Guide / b8) belongs to Gizlet OS. L2 opens Flycast menu; R2 toggles fast-forward. */
+    bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_L2], "btn_menu");
+    bind_list_add_xbox360_csv(&digital, &analog, cfg->gamepad[GIZLET_BTN_R2], "btn_fforward");
 
     char tmp_name[256];
     FILE *out = NULL;
-    if (safe_create_tmp_at(dirfd, "r36s_map", tmp_name, sizeof(tmp_name), &out) != 0) {
+    if (safe_create_tmp_at(dirfd, "xbox360_map", tmp_name, sizeof(tmp_name), &out) != 0) {
         return -1;
     }
 
@@ -883,24 +760,32 @@ static int write_r36s_mapping_at(int dirfd, const char *filename,
                 "bind1 = 0+:axis_right\n"
                 "bind2 = 1-:axis_up\n"
                 "bind3 = 1+:axis_down\n"
-                "bind4 = 2-:axis2_left\n"
-                "bind5 = 2+:axis2_right\n"
-                "bind6 = 3-:axis2_up\n"
-                "bind7 = 3+:axis2_down\n"
-                "\n[digital]\n") < 0) {
+                "bind4 = 3-:axis2_left\n"
+                "bind5 = 3+:axis2_right\n"
+                "bind6 = 4-:axis2_up\n"
+                "bind7 = 4+:axis2_down\n") < 0) {
         err = 1;
     }
-    for (size_t i = 0; !err && i < bl.count; i++) {
-        if (fprintf(out, "bind%zu = %d:%s\n", i, bl.codes[i], bl.keys[i]) < 0) {
+    for (size_t i = 0; !err && i < analog.count; i++) {
+        if (fprintf(out, "bind%zu = %d+:%s\n", 8 + i, analog.codes[i], analog.keys[i]) < 0) {
+            err = 1;
+        }
+    }
+    if (!err && fprintf(out, "\n[digital]\n") < 0) {
+        err = 1;
+    }
+    for (size_t i = 0; !err && i < digital.count; i++) {
+        if (fprintf(out, "bind%zu = %d:%s\n", i, digital.codes[i], digital.keys[i]) < 0) {
             err = 1;
         }
     }
     if (!err && fprintf(out,
                         "\n[emulator]\n"
                         "dead_zone = %d\n"
-                        "mapping_name = r36s_Gamepad\n"
+                        "mapping_name = Microsoft X-Box 360 pad\n"
                         "rumble_power = 100\n"
                         "saturation = 100\n"
+                        "triggers = 2,5\n"
                         "version = 3\n",
                         cfg->deadzone_pct) < 0) {
         err = 1;
@@ -1039,8 +924,8 @@ int flycast_apply_save_config(const char *save_dir, const char *content_dir,
     if (set_ini_key_at(cfg_fd, "emu.cfg", "audio", "backend", "alsa", 1) != 0) goto out;
     if (set_ini_key_at(cfg_fd, "emu.cfg", "window", "fullscreen", "yes", 0) != 0) goto out;
 
-    if (write_r36s_mapping_at(map_fd, "SDL_r36s_Gamepad.cfg", &cfg, 0) != 0) goto out;
-    if (write_r36s_mapping_at(map_fd, "SDL_r36s_Gamepad_arcade.cfg", &cfg, 1) != 0) goto out;
+    if (write_xbox360_mapping_at(map_fd, "SDL_Microsoft X-Box 360 pad.cfg", &cfg, 0) != 0) goto out;
+    if (write_xbox360_mapping_at(map_fd, "SDL_Microsoft X-Box 360 pad_arcade.cfg", &cfg, 1) != 0) goto out;
     if (write_keyboard_mapping_at(map_fd, "SDL_Keyboard.cfg", &cfg, 0) != 0) goto out;
     if (write_keyboard_mapping_at(map_fd, "SDL_Keyboard_arcade.cfg", &cfg, 1) != 0) goto out;
     rc = 0;

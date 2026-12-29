@@ -311,14 +311,15 @@ printf '%s\n' "$user_out" | grep -q 'DRY_RUN root=/ save=/save rom=/game/test.ch
 [ -d "$FAKE_SAVE/data/flycast" ] || { echo "FAIL: missing data/flycast in --save" >&2; exit 1; }
 grep -q 'UILanguage = zh_CN' "$FAKE_SAVE/config/flycast/emu.cfg" || { echo "FAIL: UILanguage mismatch" >&2; exit 1; }
 grep -q 'backend = alsa' "$FAKE_SAVE/config/flycast/emu.cfg" || { echo "FAIL: audio backend mismatch" >&2; exit 1; }
-grep -q 'dead_zone = 33' "$FAKE_SAVE/config/flycast/mappings/SDL_r36s_Gamepad.cfg" || { echo "FAIL: dead_zone mismatch" >&2; exit 1; }
-grep -q '= 0:btn_a' "$FAKE_SAVE/config/flycast/mappings/SDL_r36s_Gamepad.cfg" || { echo "FAIL: swapped btn_a mismatch" >&2; exit 1; }
-grep -q '= 4:btn_trigger_left' "$FAKE_SAVE/config/flycast/mappings/SDL_r36s_Gamepad.cfg" || { echo "FAIL: L1 trigger mismatch" >&2; exit 1; }
-grep -q '= 5:btn_trigger_right' "$FAKE_SAVE/config/flycast/mappings/SDL_r36s_Gamepad.cfg" || { echo "FAIL: R1 trigger mismatch" >&2; exit 1; }
-grep -q '= 6:btn_menu' "$FAKE_SAVE/config/flycast/mappings/SDL_r36s_Gamepad.cfg" || { echo "FAIL: L2 menu mismatch" >&2; exit 1; }
-grep -q '= 7:btn_fforward' "$FAKE_SAVE/config/flycast/mappings/SDL_r36s_Gamepad.cfg" || { echo "FAIL: R2 fast-forward mismatch" >&2; exit 1; }
-if grep -q '= 10:' "$FAKE_SAVE/config/flycast/mappings/SDL_r36s_Gamepad.cfg"; then
-    echo "FAIL: Guide button (10) leaked into SDL_r36s_Gamepad.cfg" >&2
+grep -q 'dead_zone = 33' "$FAKE_SAVE/config/flycast/mappings/SDL_Microsoft X-Box 360 pad.cfg" || { echo "FAIL: dead_zone mismatch" >&2; exit 1; }
+grep -q 'triggers = 2,5' "$FAKE_SAVE/config/flycast/mappings/SDL_Microsoft X-Box 360 pad.cfg" || { echo "FAIL: triggers mismatch" >&2; exit 1; }
+grep -q '= 0:btn_a' "$FAKE_SAVE/config/flycast/mappings/SDL_Microsoft X-Box 360 pad.cfg" || { echo "FAIL: swapped btn_a mismatch" >&2; exit 1; }
+grep -q '= 4:btn_trigger_left' "$FAKE_SAVE/config/flycast/mappings/SDL_Microsoft X-Box 360 pad.cfg" || { echo "FAIL: L1 trigger mismatch" >&2; exit 1; }
+grep -q '= 5:btn_trigger_right' "$FAKE_SAVE/config/flycast/mappings/SDL_Microsoft X-Box 360 pad.cfg" || { echo "FAIL: R1 trigger mismatch" >&2; exit 1; }
+grep -q '= 2+:btn_menu' "$FAKE_SAVE/config/flycast/mappings/SDL_Microsoft X-Box 360 pad.cfg" || { echo "FAIL: L2 menu mismatch" >&2; exit 1; }
+grep -q '= 5+:btn_fforward' "$FAKE_SAVE/config/flycast/mappings/SDL_Microsoft X-Box 360 pad.cfg" || { echo "FAIL: R2 fast-forward mismatch" >&2; exit 1; }
+if grep -q '= 8:' "$FAKE_SAVE/config/flycast/mappings/SDL_Microsoft X-Box 360 pad.cfg"; then
+    echo "FAIL: Guide button (8) leaked into SDL_Microsoft X-Box 360 pad.cfg" >&2
     exit 1
 fi
 
@@ -539,11 +540,11 @@ do
         exit 1
     }
 done
-printf '%s\n' "$pw_env_out" | grep -Fq 'ENV SDL_GAMECONTROLLERCONFIG=030081b85e0400008e02000010010000,Microsoft X-Box 360 pad,a:b0,b:b1,' || {
-    echo "FAIL: missing canonical Xbox 360 SDL_GAMECONTROLLERCONFIG in child_env:" >&2
+if printf '%s\n' "$pw_env_out" | grep -q '^ENV SDL_GAMECONTROLLERCONFIG='; then
+    echo "FAIL: unexpected default SDL_GAMECONTROLLERCONFIG override in child_env:" >&2
     printf '%s\n' "$pw_env_out" >&2
     exit 1
-}
+fi
 if [ ! -e /run/pipewire ]; then
     printf '%s\n' "$pw_env_out" | grep -Fxq 'PW_DIR=0' || {
         echo "FAIL: expected PW_DIR=0 when host lacks /run/pipewire" >&2
