@@ -54,14 +54,18 @@ int main(void) {
     assert(strcmp(flycast_ui_lang_from_env("ja_JP"), "ja") == 0);
     assert(strcmp(flycast_ui_lang_from_env("ko_KR"), "ko") == 0);
 
-    /* 2. r36s_Gamepad button codes & Guide (Fn) exclusion */
-    assert(flycast_r36s_gamepad_btn("south") == 0);
-    assert(flycast_r36s_gamepad_btn("east") == 1);
-    assert(flycast_r36s_gamepad_btn("left_shoulder") == 4);
-    assert(flycast_r36s_gamepad_btn("right_shoulder") == 5);
-    assert(flycast_r36s_gamepad_btn("left_trigger") == 6);
-    assert(flycast_r36s_gamepad_btn("right_trigger") == 7);
-    assert(flycast_r36s_gamepad_btn("guide") == -1);
+    /* 2. Canonical Xbox 360 bind codes & Guide (Fn) exclusion */
+    struct flycast_xbox360_bind xb;
+    assert(flycast_xbox360_bind_lookup("south", &xb) && xb.code == 0 && xb.is_axis == 0);
+    assert(flycast_xbox360_bind_lookup("east", &xb) && xb.code == 1 && xb.is_axis == 0);
+    assert(flycast_xbox360_bind_lookup("west", &xb) && xb.code == 2 && xb.is_axis == 0);
+    assert(flycast_xbox360_bind_lookup("north", &xb) && xb.code == 3 && xb.is_axis == 0);
+    assert(flycast_xbox360_bind_lookup("left_shoulder", &xb) && xb.code == 4 && xb.is_axis == 0);
+    assert(flycast_xbox360_bind_lookup("right_shoulder", &xb) && xb.code == 5 && xb.is_axis == 0);
+    assert(flycast_xbox360_bind_lookup("left_trigger", &xb) && xb.code == 2 && xb.is_axis == 1);
+    assert(flycast_xbox360_bind_lookup("right_trigger", &xb) && xb.code == 5 && xb.is_axis == 1);
+    assert(flycast_xbox360_bind_lookup("dpad_up", &xb) && xb.code == 256 && xb.is_axis == 0);
+    assert(!flycast_xbox360_bind_lookup("guide", &xb));
     assert(flycast_sdl_scancode("ArrowUp") == 82);
     assert(flycast_sdl_scancode("Space") == 44);
     assert(flycast_sdl_scancode("Escape") == 41);
@@ -98,16 +102,6 @@ int main(void) {
     flycast_parse_input_sh(sh_default, &parsed);
     assert(parsed.deadzone_pct == 25);
 
-    char sdl_gc[2048];
-    assert(flycast_build_sdl_gamecontrollerconfig(&parsed, sdl_gc, sizeof(sdl_gc)) == 0);
-    assert_contains(sdl_gc, "030081b85e0400008e02000010010000,Microsoft X-Box 360 pad,");
-    assert_contains(sdl_gc, "030000005e0400008e02000010010000,Microsoft X-Box 360 pad,");
-    assert_contains(sdl_gc, "leftshoulder:b4,rightshoulder:b5,lefttrigger:a2,righttrigger:a5,back:b6,start:b7,leftstick:b9,rightstick:b10,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,guide:b8,leftx:a0,lefty:a1,rightx:a3,righty:a4,platform:Linux,");
-    assert_contains(sdl_gc, "19000000010000008811000088010000,r36s_Gamepad,");
-    assert_contains(sdl_gc, "a:b1,b:b0,x:b2,y:b3,");
-    assert_contains(sdl_gc, "leftshoulder:b4,rightshoulder:b5,lefttrigger:b6,righttrigger:b7,");
-    assert_contains(sdl_gc, "guide:b10,");
-
     assert(flycast_apply_save_config(dir, "/game", "zh_CN", sh_default) == 0);
 
     char emu_cfg_path[512];
@@ -115,8 +109,8 @@ int main(void) {
     char arc_map_path[512];
     char kb_map_path[512];
     snprintf(emu_cfg_path, sizeof(emu_cfg_path), "%s/config/flycast/emu.cfg", dir);
-    snprintf(dc_map_path, sizeof(dc_map_path), "%s/config/flycast/mappings/SDL_r36s_Gamepad.cfg", dir);
-    snprintf(arc_map_path, sizeof(arc_map_path), "%s/config/flycast/mappings/SDL_r36s_Gamepad_arcade.cfg", dir);
+    snprintf(dc_map_path, sizeof(dc_map_path), "%s/config/flycast/mappings/SDL_Microsoft X-Box 360 pad.cfg", dir);
+    snprintf(arc_map_path, sizeof(arc_map_path), "%s/config/flycast/mappings/SDL_Microsoft X-Box 360 pad_arcade.cfg", dir);
     snprintf(kb_map_path, sizeof(kb_map_path), "%s/config/flycast/mappings/SDL_Keyboard.cfg", dir);
 
     char *emu = read_entire_file(emu_cfg_path);
@@ -129,28 +123,33 @@ int main(void) {
     free(emu);
 
     char *dc_map = read_entire_file(dc_map_path);
+    assert_contains(dc_map, "mapping_name = Microsoft X-Box 360 pad");
+    assert_contains(dc_map, "triggers = 2,5");
     assert_contains(dc_map, "dead_zone = 25");
     assert_contains(dc_map, "= 1:btn_a\n");
     assert_contains(dc_map, "= 0:btn_b\n");
+    assert_contains(dc_map, "= 3:btn_x\n");
+    assert_contains(dc_map, "= 2:btn_y\n");
     assert_contains(dc_map, "= 4:btn_trigger_left\n");
     assert_contains(dc_map, "= 5:btn_trigger_right\n");
-    assert_contains(dc_map, "= 6:btn_menu\n");
-    assert_contains(dc_map, "= 7:btn_fforward\n");
-    /* Guide button (10) must never be bound even if present in input_sh */
-    assert(strstr(dc_map, "= 10:") == NULL);
+    assert_contains(dc_map, "= 256:btn_dpad1_up\n");
+    assert_contains(dc_map, "= 2+:btn_menu\n");
+    assert_contains(dc_map, "= 5+:btn_fforward\n");
+    /* Guide button (8) must never be bound even if present in input_sh */
+    assert(strstr(dc_map, "= 8:") == NULL);
     free(dc_map);
 
     char *arc_map = read_entire_file(arc_map_path);
     assert_contains(arc_map, "= 1:btn_a\n");
     assert_contains(arc_map, "= 0:btn_b\n");
-    assert_contains(arc_map, "= 2:btn_c\n");
-    assert_contains(arc_map, "= 3:btn_x\n");
+    assert_contains(arc_map, "= 3:btn_c\n");
+    assert_contains(arc_map, "= 2:btn_x\n");
     assert_contains(arc_map, "= 5:btn_y\n");
     assert_contains(arc_map, "= 4:btn_z\n");
-    assert_contains(arc_map, "= 8:btn_d\n");
-    assert_contains(arc_map, "= 6:btn_menu\n");
-    assert_contains(arc_map, "= 7:btn_fforward\n");
-    assert(strstr(arc_map, "= 10:") == NULL);
+    assert_contains(arc_map, "= 6:btn_d\n");
+    assert_contains(arc_map, "= 2+:btn_menu\n");
+    assert_contains(arc_map, "= 5+:btn_fforward\n");
+    assert(strstr(arc_map, "= 8:") == NULL);
     free(arc_map);
 
     char *kb_map = read_entire_file(kb_map_path);

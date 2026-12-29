@@ -1316,13 +1316,6 @@ int main(int argc, char **argv) {
 
     if (sdl_gc && sdl_gc[0]) {
         if (asprintf(&env_gc, "SDL_GAMECONTROLLERCONFIG=%s", sdl_gc) < 0) _exit(1);
-    } else {
-        struct flycast_input_cfg parsed_cfg;
-        flycast_parse_input_sh(input_sh, &parsed_cfg);
-        char gc_buf[2048];
-        if (flycast_build_sdl_gamecontrollerconfig(&parsed_cfg, gc_buf, sizeof(gc_buf)) == 0) {
-            if (asprintf(&env_gc, "SDL_GAMECONTROLLERCONFIG=%s", gc_buf) < 0) _exit(1);
-        }
     }
 
     char *child_env[40];

@@ -69,18 +69,20 @@ const char *flycast_ui_lang_from_env(const char *gizlet_lang);
 
 void flycast_parse_input_sh(const char *sh_text, struct flycast_input_cfg *out);
 
-/* Maps a Gizlet logical gamepad position (e.g. "east", "left_shoulder") to
- * the r36s_Gamepad SDL joystick button index, or -1 if unsupported/reserved
- * ("guide" always returns -1 because Gizlet OS owns Fn). */
-int flycast_r36s_gamepad_btn(const char *pos);
+struct flycast_xbox360_bind {
+    int code;
+    int is_axis; /* 0 = [digital] button/hat code, 1 = [analog] positive axis (code+) */
+};
+
+/* Maps a Gizlet logical gamepad position (e.g. "east", "left_shoulder",
+ * "left_trigger") to Gizlet OS's canonical Xbox 360 virtual gamepad SDL
+ * joystick code/axis, or returns 0 if unsupported/reserved ("guide" is always
+ * rejected because Gizlet OS owns Fn). */
+int flycast_xbox360_bind_lookup(const char *pos, struct flycast_xbox360_bind *out);
 
 /* Maps a W3C KeyboardEvent.code (e.g. "ArrowUp", "Space", "KeyZ") to an
  * SDL2 SDL_Scancode integer, or -1 if unsupported. */
 int flycast_sdl_scancode(const char *w3c_code);
-
-/* Builds an SDL2 SDL_GAMECONTROLLERCONFIG line for r36s_Gamepad from cfg. */
-int flycast_build_sdl_gamecontrollerconfig(const struct flycast_input_cfg *cfg,
-                                           char *out, size_t out_sz);
 
 int flycast_set_ini_key(const char *path, const char *section, const char *key,
                         const char *value, int only_if_missing);
